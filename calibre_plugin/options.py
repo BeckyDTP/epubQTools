@@ -15,10 +15,12 @@ ALIGN_JUSTIFY = 'justify'           # "text-align: left" -> justify (as -e)
 ALIGN_LEFT = 'left'                 # "text-align: justify" -> left (--left)
 ALIGN_KEEP = 'keep'                 # no change (--skip-justify)
 
-# the defaults give the same result as -c -r -e in the terminal
+# the defaults give the same result as -c -r --skip-hyphenate-centered -e
+# in the terminal
 DEFAULTS = {
     'hyphenate': True,              # -s turns it off
     'hyphenate_headers': False,     # off as -r; on without -r
+    'hyphenate_centered': False,    # off as --skip-hyphenate-centered
     'reset_css': False,             # off as -c; on without -c
     'align': ALIGN_JUSTIFY,
     'remove_colors': False,         # --remove-colors (only with alignment)
@@ -73,6 +75,7 @@ def qfix_options(settings):
         'dont_hyph_headers': not s['hyphenate_headers'],
         'skip_pages': not s['page_list'],
         'pages': None,              # set for every book by fix_books
+        'dont_hyph_centered': not s['hyphenate_centered'],
     }
 
 

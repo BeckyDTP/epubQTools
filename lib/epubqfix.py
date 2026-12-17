@@ -1509,9 +1509,53 @@ def elements_in_book_language(bodies, book_lang):
     return found
 
 
+CENTER_VALUES = ('center', '-webkit-center', '-moz-center')
+
+
+def is_centered(element, class_styles, cache=None):
+    """True if the text of the element is centered: the nearest element
+    (the element itself or an ancestor) which sets the alignment sets it to
+    center - with text-align in its class rules (ClassStyles) or inline
+    style, with align="center" or by being <center>. The CSS wins over the
+    align attribute of the same element. cache: element -> result, shared by
+    the calls for one file."""
+    if cache is None:
+        cache = {}
+    path = []
+    result = False
+    el = element
+    while el is not None:
+        if el in cache:
+            result = cache[el]
+            break
+        path.append(el)
+        if not isinstance(el.tag, str):
+            el = el.getparent()
+            continue
+        tag = etree.QName(el).localname.lower()
+        if tag == 'center':
+            result = True
+            break
+        align = class_styles.text_align(
+            tag, (el.get('class') or '').split(), el.get('style'))
+        if align is None and el.get('align') is not None:
+            align = el.get('align').strip().lower()
+        if align is not None and align not in ('inherit', 'unset'):
+            result = align in CENTER_VALUES
+            break
+        if tag == 'body':
+            break
+        el = el.getparent()
+    for el in path:
+        cache[el] = result
+    return result
+
+
 def hyphenate_and_fix_conjunctions(source_file, hyphen_mark, hyph,
                                    dont_hyph_headers, skip_hyph,
-                                   book_lang=MY_LANGUAGE):
+                                   book_lang=MY_LANGUAGE,
+                                   dont_hyph_centered=False,
+                                   class_styles=None):
     # single letters are kept with the next word in Polish books only
     is_pl = is_polish(book_lang)
 
@@ -1557,6 +1601,9 @@ def hyphenate_and_fix_conjunctions(source_file, hyphen_mark, hyph,
         print('* No texts found...')
     # Tag list used to ignore hyphenation
     ignore_list = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'title']
+    if class_styles is None:
+        class_styles = ClassStyles()
+    centered_cache = {}
     for t in texts:
         parent = t.getparent()
         if dont_hyph_headers:
@@ -1580,6 +1627,15 @@ def hyphenate_and_fix_conjunctions(source_file, hyphen_mark, hyph,
             if len(tags) > 0:
                 fix_hanging_single_conjunctions_and_place_back(t, t)
                 continue
+        if dont_hyph_centered and not skip_hyph and is_centered(
+                parent if t.is_text else parent.getparent(), class_styles,
+                centered_cache):
+            # centered text is not hyphenated, and its old soft hyphens (of
+            # the publisher or of an earlier qfix) go, so it is the same
+            # when fixed again
+            fix_hanging_single_conjunctions_and_place_back(
+                t, t.replace(HYPHEN_MARK, ''))
+            continue
         lang = parent.get('{http://www.w3.org/XML/1998/namespace}lang')
         if lang is not None and \
                 primary_language(lang) != primary_language(book_lang):
@@ -3270,6 +3326,18 @@ class ClassStyles(object):
         classes = set(classes)
         if classes & self.uncertain:
             return is_hiding_style(style)
+        return is_hiding_style('; '.join(
+            '%s: %s' % (prop, value) for prop, value in
+            self.values(tag, classes, style).items()))
+
+    def text_align(self, tag, classes, style):
+        """Value of text-align (lower case) set by the class rules or the
+        inline style of the element, None if they don't set it."""
+        value = self.values(tag, set(classes), style or '').get('text-align')
+        return value.strip().lower() if value is not None else None
+
+    def values(self, tag, classes, style):
+        """property -> value of the class rules and the inline style."""
         values = {}                 # property -> (rank, value)
 
         def apply(declarations, specificity, order):
@@ -3291,9 +3359,7 @@ class ClassStyles(object):
             inline.append((prop.strip().lower(), value, bool(important)))
         # inline style wins over the rules (unless they are !important)
         apply(inline, (float('inf'),), 0)
-        return is_hiding_style('; '.join(
-            '%s: %s' % (prop, value) for prop, (rank, value) in
-            values.items()))
+        return {prop: value for prop, (rank, value) in values.items()}
 
 
 def remove_trailing_hidden_div(xhtree, hidden_divs, hidden_classes,
@@ -4827,7 +4893,8 @@ def process_xhtml_file(xhfile, opftree, _resetmargins, skip_hyph, opf_path,
                        is_reset_css, opf_dir_abs, is_xml_ext_fixed, book_lang,
                        dont_hyph_headers, hidden_divs, hidden_classes,
                        class_styles, thin_space_files, invisible_runs,
-                       kindle_leftovers=None, pagebreak_ids=None):
+                       kindle_leftovers=None, pagebreak_ids=None,
+                       dont_hyph_centered=False):
     global qfixerr
     try:
         with open(xhfile, 'r', encoding='utf-8') as content_file:
@@ -4947,7 +5014,8 @@ def process_xhtml_file(xhfile, opftree, _resetmargins, skip_hyph, opf_path,
         xhtree = hyphenate_and_fix_conjunctions(
             xhtree, HYPHEN_MARK,
             None if skip_hyph else hyphenator_for(book_lang)[0],
-            dont_hyph_headers, skip_hyph, book_lang)
+            dont_hyph_headers, skip_hyph, book_lang,
+            dont_hyph_centered, class_styles)
     xhtree = fix_styles(xhtree)
     if is_xml_ext_fixed:
         xhtree = xml2html_fix_references(xhtree, os.path.dirname(xhfile),
@@ -5147,7 +5215,7 @@ def fix_not_well_formed_files(opftree, rootepubdir):
 
 def process_epub(_tempdir, _resetmargins, skip_hyph, arg_justify, arg_left,
                  del_colors, del_fonts, html_margin, dont_hyph_headers,
-                 skip_pages, pages=None):
+                 skip_pages, pages=None, dont_hyph_centered=False):
     global qfixerr
     qfixerr = False
     opf_dir, opf_file_path, is_fixed = find_roots(_tempdir)
@@ -5312,6 +5380,8 @@ def process_epub(_tempdir, _resetmargins, skip_hyph, arg_justify, arg_left,
         print('* Hyphenating texts...')
         if dont_hyph_headers:
             print('* ... except headers...')
+        if dont_hyph_centered:
+            print('* ... except centered texts...')
     hidden_divs = {}
     hidden_classes = set()
     class_styles = find_class_styles(opftree, opf_dir_abs)
@@ -5325,7 +5395,8 @@ def process_epub(_tempdir, _resetmargins, skip_hyph, arg_justify, arg_left,
                            is_reset_css, opf_dir_abs, is_xml_ext_fixed,
                            book_lang, dont_hyph_headers, hidden_divs,
                            hidden_classes, class_styles, thin_space_files,
-                           invisible_runs, kindle_leftovers, pagebreak_ids)
+                           invisible_runs, kindle_leftovers, pagebreak_ids,
+                           dont_hyph_centered)
     print_hidden_divs(hidden_divs)
     print_kindle_leftovers(kindle_leftovers)
     if thin_space_files:
@@ -5970,7 +6041,7 @@ def qfix(root, f, moh_dir, *args, **kwargs):
 def _qfix(root, f, moh_dir, _forced, _resetmargins, zbf,
          skip_hyph, arg_justify, arg_left, del_colors, del_fonts,
          fix_container_only, html_margin, dont_hyph_headers, skip_pages,
-         pages=None):
+         pages=None, dont_hyph_centered=False):
     global qfixerr
     qfixerr = False
     if fix_container_only:
@@ -5997,7 +6068,7 @@ def _qfix(root, f, moh_dir, _forced, _resetmargins, zbf,
     is_failed = process_epub(
         _tempdir, _resetmargins, skip_hyph, arg_justify, arg_left,
         del_colors, del_fonts, html_margin, dont_hyph_headers, skip_pages,
-        pages)
+        pages, dont_hyph_centered)
     if not is_failed:
         os.makedirs(moh_dir, exist_ok=True)
         pack_epub(os.path.join(moh_dir, newfile), _tempdir)

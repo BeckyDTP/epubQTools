@@ -135,6 +135,7 @@ class TestOptions(unittest.TestCase):
         self.assertEqual(o['arg_left'], False)
         self.assertEqual(o['skip_hyph'], False)
         self.assertEqual(o['dont_hyph_headers'], True)      # -r
+        self.assertEqual(o['dont_hyph_centered'], True)
         self.assertEqual(o['skip_pages'], False)
         self.assertIsNone(o['pages'])
         self.assertEqual(options.DEFAULTS['description_pages'], False)
@@ -160,6 +161,8 @@ class TestOptions(unittest.TestCase):
              o['arg_justify'], o['arg_left'], o['del_colors'],
              o['del_fonts'], o['html_margin'], o['skip_pages']),
             (True, True, False, False, True, True, True, '15', True))
+        o = options.qfix_options({'hyphenate_centered': True})
+        self.assertEqual(o['dont_hyph_centered'], False)
         o = options.qfix_options({'align': options.ALIGN_KEEP})
         self.assertEqual((o['arg_justify'], o['arg_left']), (False, False))
 

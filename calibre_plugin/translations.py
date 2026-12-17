@@ -167,6 +167,7 @@ POLISH = {
     'Hyphenate words': 'Dziel wyrazy',
     'Hyphenate also words in headings (h1, h2, h3…)':
     'Dziel też wyrazy w nagłówkach (h1, h2, h3…)',
+    'Hyphenate also centered text': 'Dziel też wyrazy w tekście wyśrodkowanym',
     'Text appearance': 'Wygląd tekstu',
     'Add a CSS reset': 'Dołącz reset CSS',
     'Without this option a hyphenated book gets only the CSS “hyphens: '

@@ -72,9 +72,13 @@ class ConfigWidget(QWidget):
         self.hyphenate = QCheckBox(tr('Hyphenate words'), box)
         self.hyphenate_headers = QCheckBox(
             tr('Hyphenate also words in headings (h1, h2, h3…)'), box)
+        self.hyphenate_centered = QCheckBox(
+            tr('Hyphenate also centered text'), box)
         self.hyphenate.toggled.connect(self.hyphenate_headers.setEnabled)
+        self.hyphenate.toggled.connect(self.hyphenate_centered.setEnabled)
         bl.addWidget(self.hyphenate)
         bl.addWidget(self.hyphenate_headers)
+        bl.addWidget(self.hyphenate_centered)
         layout.addWidget(box)
 
         box = QGroupBox(tr('Text appearance'), self)
@@ -241,6 +245,8 @@ class ConfigWidget(QWidget):
         self.hyphenate.setChecked(s['hyphenate'])
         self.hyphenate_headers.setChecked(s['hyphenate_headers'])
         self.hyphenate_headers.setEnabled(s['hyphenate'])
+        self.hyphenate_centered.setChecked(s['hyphenate_centered'])
+        self.hyphenate_centered.setEnabled(s['hyphenate'])
         self.reset_css.setChecked(s['reset_css'])
         self.align_buttons[s['align']].setChecked(True)
         self.remove_colors.setChecked(s['remove_colors'])
@@ -266,6 +272,7 @@ class ConfigWidget(QWidget):
         return with_defaults({
             'hyphenate': self.hyphenate.isChecked(),
             'hyphenate_headers': self.hyphenate_headers.isChecked(),
+            'hyphenate_centered': self.hyphenate_centered.isChecked(),
             'reset_css': self.reset_css.isChecked(),
             'align': align,
             'remove_colors': self.remove_colors.isChecked(),

@@ -18,6 +18,7 @@ from lxml import etree
 
 from lib import hyphenation
 from lib.epubqfix import (hyphenate_and_fix_conjunctions, qfix, HYPHEN_MARK,
+                          ClassStyles,
                           fix_various_opf_problems,
                           keep_single_letters_with_next_word)
 from lib.hyphenation import (dictionary_name, hyphenator_for, language_parts,
@@ -488,6 +489,124 @@ class QfixLanguageTest(unittest.TestCase):
         self.assertNotIn('lang=', xhtml)
         self.assertNotIn('fc600074b7dc660face5e485', xhtml)
         self.assertIn('ko%slo%sro%swa' % ((HYPHEN_MARK,) * 3), xhtml)
+
+
+class CenteredTest(unittest.TestCase):
+    """Centered text is not hyphenated with dont_hyph_centered
+    (--skip-hyphenate-centered)."""
+
+    CSS = ('.c { text-align: center } p.j { text-align: justify } '
+           '.l { text-align: left !important } h2.t { text-align: center }')
+
+    def run_hyph(self, body, centered=True, css=CSS):
+        tree = etree.fromstring((XHTML % body).encode())
+        tree = hyphenate_and_fix_conjunctions(
+            tree, '-', hyphenation.polish_hyphenator(), False, False, 'pl',
+            centered, ClassStyles([css]))
+        out = etree.tostring(tree, encoding='unicode')
+        return out[out.index('<body>') + 6:out.index('</body>')]
+
+    def test_class_and_inline_style(self):
+        self.assertEqual(
+            self.run_hyph('<p class="x c">kolorowa</p><p>kolorowa</p>'
+                          '<p style="text-align:center">kolorowa</p>'),
+            '<p class="x c">kolorowa</p><p>ko-lo-ro-wa</p>'
+            '<p style="text-align:center">kolorowa</p>')
+
+    def test_option_off(self):
+        self.assertEqual(self.run_hyph('<p class="c">kolorowa</p>',
+                                       centered=False),
+                         '<p class="c">ko-lo-ro-wa</p>')
+
+    def test_inherited_nearest_wins(self):
+        self.assertEqual(
+            self.run_hyph('<div class="c"><p>kolorowa <em>kolorowa</em>'
+                          '</p><p class="j">kolorowa</p></div>'),
+            '<div class="c"><p>kolorowa <em>kolorowa</em></p>'
+            '<p class="j">ko-lo-ro-wa</p></div>')
+
+    def test_important_rule_wins_over_inline_style(self):
+        self.assertEqual(
+            self.run_hyph('<p class="l" style="text-align: center">'
+                          'kolorowa</p>'),
+            '<p class="l" style="text-align: center">ko-lo-ro-wa</p>')
+
+    def test_type_of_rule(self):
+        # "h2.t" is for <h2> only
+        self.assertEqual(
+            self.run_hyph('<h2 class="t">kolorowa</h2><p class="t">'
+                          'kolorowa</p>'),
+            '<h2 class="t">kolorowa</h2><p class="t">ko-lo-ro-wa</p>')
+
+    def test_old_html(self):
+        self.assertEqual(
+            self.run_hyph('<center>kolorowa</center>'
+                          '<p align="center">kolorowa</p>'
+                          '<p align="center" style="text-align: left">'
+                          'kolorowa</p>'),
+            '<center>kolorowa</center><p align="center">kolorowa</p>'
+            '<p align="center" style="text-align: left">ko-lo-ro-wa</p>')
+
+    def test_tail(self):
+        # the text after <br/> is in the centered <p>; the text after the
+        # <span> is not in the span
+        self.assertEqual(
+            self.run_hyph('<p class="c">kolorowa<br/>kolorowa</p>'
+                          '<p><span class="c">kolorowa</span> kolorowa</p>'),
+            '<p class="c">kolorowa<br/>kolorowa</p>'
+            '<p><span class="c">kolorowa</span> ko-lo-ro-wa</p>')
+
+    def test_soft_hyphens_removed_single_letters_kept(self):
+        self.assertEqual(
+            self.run_hyph('<p class="c">w ko\u00adlo\u00adro\u00adwa</p>'),
+            '<p class="c">w\u00a0kolorowa</p>')
+
+    def test_twice_same(self):
+        hyph = hyphenation.polish_hyphenator()
+        styles = ClassStyles([self.CSS])
+        tree = etree.fromstring((XHTML % '<p class="c">kolorowa</p>'
+                                 '<p>kolorowa</p>').encode())
+        once = etree.tostring(hyphenate_and_fix_conjunctions(
+            tree, HYPHEN_MARK, hyph, False, False, 'pl', True, styles),
+            encoding='unicode')
+        twice = etree.tostring(hyphenate_and_fix_conjunctions(
+            etree.fromstring(once.encode()), HYPHEN_MARK, hyph, False,
+            False, 'pl', True, styles), encoding='unicode')
+        self.assertEqual(twice, once)
+        self.assertIn('<p class="c">kolorowa</p>', once)
+
+    def test_qfix(self):
+        d = tempfile.mkdtemp(prefix='eqt-test-')
+        self.addCleanup(shutil.rmtree, d)
+        opf = OPF.replace(
+            '<item id="ncx"', '<item id="css" href="s.css" '
+            'media-type="text/css"/><item id="ncx"')
+        body = '<p class="c">kolorowa</p><p>%s</p><p>kolorowa</p>' % \
+            POLISH_TEXT
+        with zipfile.ZipFile(os.path.join(d, 'b.epub'), 'w') as z:
+            z.writestr('mimetype', 'application/epub+zip')
+            z.writestr(
+                'META-INF/container.xml',
+                '<?xml version="1.0"?><container version="1.0" xmlns="urn:'
+                'oasis:names:tc:opendocument:xmlns:container"><rootfiles>'
+                '<rootfile full-path="content.opf" media-type="application/'
+                'oebps-package+xml"/></rootfiles></container>')
+            z.writestr('content.opf', opf % '<dc:language>pl</dc:language>')
+            z.writestr('toc.ncx', NCX)
+            z.writestr('s.css', self.CSS)
+            z.writestr('t.xhtml', (XHTML % body).replace(
+                '</title>', '</title><link href="s.css" rel="stylesheet" '
+                'type="text/css"/>'))
+        out = io.StringIO()
+        with redirect_stdout(out):
+            qfix(d, 'b.epub', os.path.join(d, 'MOH'), True, False, None,
+                 False, True, False, False, False, False, None, True, False,
+                 None, True)
+        with zipfile.ZipFile(os.path.join(d, 'MOH', 'b_moh.epub')) as z:
+            xhtml = z.read('t.xhtml').decode()
+        self.assertIn('<p class="c">kolorowa</p>', xhtml)
+        self.assertIn('<p>ko%slo%sro%swa</p>' % ((HYPHEN_MARK,) * 3), xhtml)
+        self.assertIn('* ... except centered texts...', out.getvalue())
 
 
 if __name__ == '__main__':

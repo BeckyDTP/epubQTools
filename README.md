@@ -317,6 +317,7 @@ on Ubuntu 24.04 and newer), the script says so; installing `uidmap`
 |---|---|---|
 | Hyphenate words | on | Hyphenates words in the language of the book. Off: words are not hyphenated by epubQTools. |
 | Hyphenate also words in headings (h1, h2, h3…) | off | Hyphenates also the chapter titles. Usually they look better without it. |
+| Hyphenate also centered text | off | Hyphenates also centered text (mottos, dedications, captions, titles in paragraphs). Without it such text is not hyphenated, and the soft hyphens already in it are removed. Text counts as centered with `text-align: center` in a class of a CSS file (selectors `.class`, `p.class`, `.a.b`) or in the `style` attribute, also inherited from an enclosing element (e.g. `<div class="center"><p>…</p></div>`), and text in `<center>` or in an element with `align="center"`. The nearest element that sets the alignment decides. |
 | Add a CSS reset | off | Adds a small style file to every page of the book: the same small margins (5 pt) around the text, paragraphs without left and right margins and in the normal font size, one font for the whole text. Use it when the book looks different in every reader. Without it the book keeps its own look. |
 | Text alignment | Justify text aligned to the left | *Justify text aligned to the left*: the text gets even right edges. *Align justified text to the left*: the other way round, the right edge is uneven. *No change*: the alignment stays as in the book. |
 | Remove colors | off | Removes the colors of the text and the background, so the book looks the same on black-and-white readers and in the night mode. Works only when the alignment is not “No change”. |
@@ -383,14 +384,16 @@ prepares them for Send to Kindle. `-h` lists all options in short.
 | `-j [N]` | With `-e` or `-p`: works on N books at once, which is faster on a computer with several processors. Without N: as many books at once as the computer has processors (`-h` shows how many). The messages are the same and in the same order as without `-j`. The other steps (`-n`, `-t`, `-k`, `-q`) still go one book at a time. Every book done at once needs its own memory (with `-p` also its own Java), so if the computer slows down, give a smaller N, e.g. `-j 4`. |
 
 #### How to fix (with `-e`)
-In the terminal the CSS reset and the hyphenation of headings are on; `-c -r`
-gives the same result as the plugin with its default settings. Each option is
+In the terminal the CSS reset and the hyphenation of headings and of centered
+text are on; `-c -r --skip-hyphenate-centered` gives the same result as the
+plugin with its default settings. Each option is
 explained in more detail in the [plugin settings](#settings).
 
 | Option | What it does |
 |---|---|
 | `-s` | Does not hyphenate words. |
 | `-r` | Does not hyphenate words in headings (h1, h2, h3…). |
+| `--skip-hyphenate-centered` | Does not hyphenate words in centered text and removes its soft hyphens. |
 | `-c` | Does not add the CSS reset (the book keeps its own look). |
 | `--skip-justify` | Leaves the text alignment as in the book (normally text aligned to the left gets justified). |
 | `--left` | Aligns justified text to the left (test version). |

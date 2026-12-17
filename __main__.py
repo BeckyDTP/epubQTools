@@ -125,6 +125,12 @@ parser.add_argument("-r", "--skip-hyphenate-headers",
                     help="do not hyphenate headers like h1, h2, h3..."
                     "(only with -e)",
                     action="store_true")
+parser.add_argument("--skip-hyphenate-centered",
+                    help="do not hyphenate centered texts (text-align: "
+                    "center in a class or style attribute, also inherited, "
+                    "align=\"center\", <center>) and remove their soft "
+                    "hyphens (only with -e)",
+                    action="store_true")
 parser.add_argument("--skip-page-list",
                     help="do not add a list of approximate pages to books "
                     "without one (only with -e)",
@@ -1054,7 +1060,8 @@ def main():
                    args.remove_colors, args.remove_fonts,
                    args.fix_missing_container,
                    args.book_margin, args.skip_hyphenate_headers,
-                   args.skip_page_list)
+                   args.skip_page_list, None,
+                   args.skip_hyphenate_centered)
         if args.jobs:
             results = at_once(qfix, [(root, f, moh_dir_for(root)) + options
                                      for root, f in found])
